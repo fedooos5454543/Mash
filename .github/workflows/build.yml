@@ -1,0 +1,1392 @@
+name: Build Mesh Widget APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Generate Full Android Project
+        run: |
+          python3 - << 'EOF'
+          import os
+
+          # Генерируем 5 вариантов XML-разметки виджета под разные шрифты (нативная поддержка в RemoteViews)
+          fonts = {
+              "sans": ("sans-serif-medium", "sans-serif"),
+              "rounded": ("casual", "casual"),
+              "serif": ("serif", "serif"),
+              "mono": ("monospace", "monospace"),
+              "light": ("sans-serif-light", "sans-serif-light")
+          }
+
+          def make_widget_xml(bold_font, reg_font):
+              rows_xml = ""
+              for idx in range(1, 9):
+                  mb = ' android:layout_marginBottom="2.5dp"' if idx < 8 else ''
+                  rows_xml += f"""
+                  <LinearLayout
+                      android:id="@+id/rowContainer{idx}"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:orientation="horizontal"
+                      android:gravity="center_vertical"{mb}>
+                      <TextView
+                          android:id="@+id/tvRow{idx}Title"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="📘 Предмет"
+                          android:fontFamily="{bold_font}"
+                          android:textSize="11sp"
+                          android:maxLines="1"
+                          android:ellipsize="end" />
+                      <TextView
+                          android:id="@+id/tvRow{idx}Time"
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:text="08:30"
+                          android:fontFamily="{reg_font}"
+                          android:textSize="10sp"
+                          android:layout_marginStart="4dp" />
+                  </LinearLayout>"""
+
+              return f"""<?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/widgetRoot"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:orientation="horizontal"
+              android:padding="10dp"
+              android:background="@drawable/bg_ios_dark">
+
+              <!-- ЛЕВЫЙ КВАДРАТ: ТЕКУЩИЙ / БЛИЖАЙШИЙ УРОК -->
+              <LinearLayout
+                  android:id="@+id/leftFocusCard"
+                  android:layout_width="0dp"
+                  android:layout_height="match_parent"
+                  android:layout_weight="0.90"
+                  android:orientation="vertical"
+                  android:padding="11dp"
+                  android:background="@drawable/card_ios_dark">
+
+                  <TextView
+                      android:id="@+id/tvFocusBadge"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text="СЕЙЧАС • 18 МИН"
+                      android:fontFamily="{bold_font}"
+                      android:textSize="9.5sp"
+                      android:textStyle="bold"
+                      android:maxLines="1"
+                      android:ellipsize="end" />
+
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="0dp"
+                      android:layout_weight="1"
+                      android:orientation="horizontal"
+                      android:gravity="center_vertical"
+                      android:layout_marginVertical="3dp">
+
+                      <TextView
+                          android:id="@+id/tvFocusSubject"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="Информатика"
+                          android:fontFamily="{bold_font}"
+                          android:textSize="15sp"
+                          android:textStyle="bold"
+                          android:maxLines="2"
+                          android:ellipsize="end" />
+
+                      <TextView
+                          android:id="@+id/tvFocusEmoji"
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:text="💻"
+                          android:textSize="25sp"
+                          android:layout_marginStart="4dp" />
+                  </LinearLayout>
+
+                  <TextView
+                      android:id="@+id/tvFocusTime"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text="09:25–10:10 · к.210"
+                      android:fontFamily="{reg_font}"
+                      android:textSize="11sp"
+                      android:maxLines="1"
+                      android:ellipsize="end" />
+              </LinearLayout>
+
+              <!-- ПРАВАЯ КОЛОНКА: ПОЛНОЕ РАСПИСАНИЕ ДНЯ -->
+              <LinearLayout
+                  android:id="@+id/rightColumn"
+                  android:layout_width="0dp"
+                  android:layout_height="match_parent"
+                  android:layout_weight="1.20"
+                  android:orientation="vertical"
+                  android:paddingStart="10dp"
+                  android:paddingEnd="2dp"
+                  android:paddingVertical="1dp">
+
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:orientation="horizontal"
+                      android:gravity="center_vertical"
+                      android:layout_marginBottom="4dp">
+
+                      <TextView
+                          android:id="@+id/tvRightHeader"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="ВТ, 1 ДЕК"
+                          android:fontFamily="{bold_font}"
+                          android:textSize="10sp"
+                          android:textStyle="bold"
+                          android:letterSpacing="0.03"
+                          android:maxLines="1" />
+
+                      <TextView
+                          android:id="@+id/btnWidgetRefresh"
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:text="↻"
+                          android:textSize="13sp"
+                          android:paddingHorizontal="4dp" />
+                  </LinearLayout>
+
+                  <TextView
+                      android:id="@+id/tvEmptyRight"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:text="Загрузка..."
+                      android:fontFamily="{reg_font}"
+                      android:textSize="11.5sp"
+                      android:visibility="gone" />
+                  {rows_xml}
+              </LinearLayout>
+          </LinearLayout>"""
+
+          files = {
+              "settings.gradle.kts": """
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "MeshWidget"
+          include(":app")
+          """,
+
+              "build.gradle.kts": """
+          plugins {
+              id("com.android.application") version "8.5.0" apply false
+              id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+          }
+          """,
+
+              "gradle.properties": """
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          kotlin.code.style=official
+          """,
+
+              "app/build.gradle.kts": """
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+
+          android {
+              namespace = "com.example.meshwidget"
+              compileSdk = 34
+
+              defaultConfig {
+                  applicationId = "com.example.meshwidget"
+                  minSdk = 26
+                  targetSdk = 34
+                  versionCode = 4
+                  versionName = "4.0-iOS-Full"
+              }
+
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+
+          dependencies {
+              implementation("androidx.core:core-ktx:1.13.1")
+              implementation("androidx.appcompat:appcompat:1.7.0")
+              implementation("com.google.android.material:material:1.12.0")
+              implementation("androidx.work:work-runtime-ktx:2.9.1")
+              implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+              implementation("com.squareup.okhttp3:okhttp:4.12.0")
+              implementation("org.json:json:20240303")
+          }
+          """,
+
+              "app/src/main/AndroidManifest.xml": """<?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <application
+                  android:allowBackup="true"
+                  android:label="МЭШ Виджет"
+                  android:theme="@style/Theme.Material3.Dark.NoActionBar">
+                  <activity android:name=".MainActivity" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+                  <receiver android:name=".ScheduleWidget" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                          <action android:name="com.example.meshwidget.ACTION_REFRESH" />
+                          <action android:name="com.example.meshwidget.ACTION_TICK" />
+                      </intent-filter>
+                      <meta-data
+                          android:name="android.appwidget.provider"
+                          android:resource="@xml/widget_info" />
+                  </receiver>
+              </application>
+          </manifest>
+          """,
+
+              "app/src/main/java/com/example/meshwidget/MeshApi.kt": """package com.example.meshwidget
+
+          import android.content.Context
+          import okhttp3.OkHttpClient
+          import okhttp3.Request
+          import org.json.JSONArray
+          import org.json.JSONObject
+          import java.time.Duration
+          import java.time.LocalDate
+          import java.time.LocalTime
+          import java.time.format.DateTimeFormatter
+          import java.util.Locale
+
+          data class LessonItem(
+              val number: Int,
+              val subject: String,
+              val emoji: String,
+              val room: String,
+              val startTime: String,
+              val endTime: String,
+              val mark: String,
+              val status: LessonStatus
+          )
+
+          enum class LessonStatus { PAST, CURRENT, UPCOMING }
+
+          data class ScheduleSummary(
+              val dayHeader: String,
+              val mainBadge: String,
+              val focusLesson: LessonItem?,
+              val allLessons: List<LessonItem>
+          )
+
+          object SubjectEmoji {
+              fun get(subject: String): String {
+                  val s = subject.lowercase()
+                  return when {
+                      "алгебр" in s || "матем" in s || "вероятн" in s -> "🧮"
+                      "геометр" in s -> "📐"
+                      "информ" in s || "програм" in s || "робот" in s -> "💻"
+                      "физик" in s -> "⚡"
+                      "хими" in s -> "🧪"
+                      "биолог" in s -> "🧬"
+                      "географ" in s -> "🌍"
+                      "истор" in s -> "🏛️"
+                      "обществ" in s || "право" in s -> "⚖️"
+                      "русск" in s -> "✍️"
+                      "литератур" in s -> "📚"
+                      "англ" in s || "немец" in s || "франц" in s || "испан" in s || "китай" in s -> "🇬🇧"
+                      "физкульт" in s || "физическая культ" in s || "спорт" in s -> "🏀"
+                      "обж" in s || "безопасн" in s -> "🛡️"
+                      "изо" in s || "рисов" in s || "искусств" in s -> "🎨"
+                      "музык" in s -> "🎵"
+                      "технолог" in s || "труд" in s -> "🛠️"
+                      "астроном" in s -> "🔭"
+                      else -> "📘"
+                  }
+              }
+          }
+
+          object MeshApi {
+              private val client = OkHttpClient()
+
+              // Загрузка из сети + кэширование сырого расписания на день
+              fun fetchSmartSchedule(context: Context, token: String, forceNetwork: Boolean = false): Result<ScheduleSummary> {
+                  return try {
+                      val prefs = context.getSharedPreferences("mesh_cache", Context.MODE_PRIVATE)
+                      val today = LocalDate.now()
+                      val todayStr = today.format(DateTimeFormatter.ISO_DATE)
+                      val lastFetchDate = prefs.getString("cache_date", "")
+                      val lastFetchTime = prefs.getLong("cache_timestamp", 0L)
+                      val isCacheFresh = !forceNetwork &&
+                          lastFetchDate == todayStr &&
+                          (System.currentTimeMillis() - lastFetchTime) < 15 * 60 * 1000L
+
+                      var todayRawJson = prefs.getString("today_json", null)
+                      var tomorrowRawJson = prefs.getString("tomorrow_json", null)
+
+                      if (!isCacheFresh || todayRawJson == null) {
+                          val profileReq = Request.Builder()
+                              .url("https://school.mos.ru/api/family/web/v1/profile")
+                              .addHeader("Authorization", "Bearer $token")
+                              .addHeader("X-Mes-Subsystem", "familyweb")
+                              .build()
+
+                          val profileResp = client.newCall(profileReq).execute()
+                          if (!profileResp.isSuccessful) {
+                              // Если сеть упала, пробуем отдать старый кэш
+                              if (todayRawJson != null && lastFetchDate == todayStr) {
+                                  return Result.success(buildSummaryFromCache(todayRawJson, tomorrowRawJson, today))
+                              }
+                              return Result.failure(Exception("Ошибка токена (${profileResp.code})"))
+                          }
+
+                          val profileJson = JSONObject(profileResp.body?.string() ?: "{}")
+                          val child = profileJson.getJSONArray("children").getJSONObject(0)
+                          val studentId = child.getLong("id")
+
+                          todayRawJson = downloadRawDay(token, studentId, today)
+                          tomorrowRawJson = downloadRawDay(token, studentId, today.plusDays(1))
+
+                          prefs.edit()
+                              .putString("cache_date", todayStr)
+                              .putLong("cache_timestamp", System.currentTimeMillis())
+                              .putString("today_json", todayRawJson)
+                              .putString("tomorrow_json", tomorrowRawJson)
+                              .apply()
+                      }
+
+                      Result.success(buildSummaryFromCache(todayRawJson, tomorrowRawJson, today))
+                  } catch (e: Exception) {
+                      Result.failure(e)
+                  }
+              }
+
+              // Быстрый локальный пересчёт таймера каждую минуту без лишних запросов в сеть
+              fun getCachedSummaryIfValid(context: Context): ScheduleSummary? {
+                  val prefs = context.getSharedPreferences("mesh_cache", Context.MODE_PRIVATE)
+                  val today = LocalDate.now()
+                  val todayStr = today.format(DateTimeFormatter.ISO_DATE)
+                  if (prefs.getString("cache_date", "") != todayStr) return null
+                  val todayJson = prefs.getString("today_json", null) ?: return null
+                  val tomorrowJson = prefs.getString("tomorrow_json", null)
+                  return runCatching { buildSummaryFromCache(todayJson, tomorrowJson, today) }.getOrNull()
+              }
+
+              private fun downloadRawDay(token: String, studentId: Long, date: LocalDate): String {
+                  val isoDate = date.format(DateTimeFormatter.ISO_DATE)
+                  val url = "https://school.mos.ru/api/family/web/v1/schedule?student_id=$studentId&date=$isoDate"
+                  val req = Request.Builder()
+                      .url(url)
+                      .addHeader("Authorization", "Bearer $token")
+                      .addHeader("X-Mes-Subsystem", "familyweb")
+                      .build()
+                  return client.newCall(req).execute().body?.string() ?: "{}"
+              }
+
+              private fun buildSummaryFromCache(todayRaw: String, tomorrowRaw: String?, today: LocalDate): ScheduleSummary {
+                  val todayLessons = parseLessons(todayRaw, isToday = true)
+                  val now = LocalTime.now()
+
+                  val allFinished = todayLessons.isNotEmpty() && todayLessons.all {
+                      runCatching { now.isAfter(LocalTime.parse(it.endTime)) }.getOrDefault(false)
+                  }
+
+                  if ((allFinished || todayLessons.isEmpty()) && tomorrowRaw != null) {
+                      val tomorrow = today.plusDays(1)
+                      val tomorrowLessons = parseLessons(tomorrowRaw, isToday = false)
+                      if (tomorrowLessons.isNotEmpty()) {
+                          val dayStr = tomorrow.format(DateTimeFormatter.ofPattern("EE, d MMM", Locale("ru"))).uppercase()
+                          return ScheduleSummary(
+                              dayHeader = "ЗАВТРА • $dayStr",
+                              mainBadge = "ПЕРВЫЙ УРОК",
+                              focusLesson = tomorrowLessons.first(),
+                              allLessons = tomorrowLessons
+                          )
+                      }
+                  }
+
+                  val activeOrNext = todayLessons.firstOrNull { it.status == LessonStatus.CURRENT }
+                      ?: todayLessons.firstOrNull { it.status == LessonStatus.UPCOMING }
+
+                  val badge = when {
+                      activeOrNext == null -> "УРОКИ ВСЁ"
+                      activeOrNext.status == LessonStatus.CURRENT -> {
+                          val left = runCatching {
+                              Duration.between(now, LocalTime.parse(activeOrNext.endTime)).toMinutes() + 1
+                          }.getOrDefault(0)
+                          "СЕЙЧАС • ${left} МИН"
+                      }
+                      else -> {
+                          val wait = runCatching {
+                              Duration.between(now, LocalTime.parse(activeOrNext.startTime)).toMinutes() + 1
+                          }.getOrDefault(0)
+                          "ЧЕРЕЗ ${wait} МИН"
+                      }
+                  }
+
+                  val dayStr = today.format(DateTimeFormatter.ofPattern("EE, d MMM", Locale("ru"))).uppercase()
+                  return ScheduleSummary(
+                      dayHeader = dayStr,
+                      mainBadge = badge,
+                      focusLesson = activeOrNext,
+                      allLessons = todayLessons
+                  )
+              }
+
+              private fun parseLessons(rawJson: String, isToday: Boolean): List<LessonItem> {
+                  val json = JSONObject(rawJson)
+                  val activities = json.optJSONArray("activities") ?: return emptyList()
+
+                  val now = LocalTime.now()
+                  val list = mutableListOf<LessonItem>()
+                  var num = 1
+
+                  for (i in 0 until activities.length()) {
+                      val act = activities.getJSONObject(i)
+                      if (act.optString("type") != "LESSON") continue
+
+                      val lesson = act.optJSONObject("lesson") ?: continue
+                      val subject = lesson.optString("subject_name", "Предмет")
+                      val room = act.optString("room_number", "—")
+                      val begin = act.optString("begin_time", "00:00").take(5)
+                      val end = act.optString("end_time", "00:00").take(5)
+
+                      val marksList = mutableListOf<String>()
+                      val marksArray = lesson.optJSONArray("marks")
+                      if (marksArray != null) {
+                          for (m in 0 until marksArray.length()) {
+                              val valStr = marksArray.getJSONObject(m).optString("value", "")
+                              if (valStr.isNotEmpty()) marksList.add(valStr)
+                          }
+                      }
+
+                      val status = if (!isToday) {
+                          LessonStatus.UPCOMING
+                      } else {
+                          runCatching {
+                              val s = LocalTime.parse(begin)
+                              val e = LocalTime.parse(end)
+                              when {
+                                  now.isAfter(e) -> LessonStatus.PAST
+                                  now.isBefore(s) -> LessonStatus.UPCOMING
+                                  else -> LessonStatus.CURRENT
+                              }
+                          }.getOrDefault(LessonStatus.UPCOMING)
+                      }
+
+                      list.add(
+                          LessonItem(
+                              number = num++,
+                              subject = subject,
+                              emoji = SubjectEmoji.get(subject),
+                              room = room,
+                              startTime = begin,
+                              endTime = end,
+                              mark = marksList.joinToString(", "),
+                              status = status
+                          )
+                      )
+                  }
+                  return list
+              }
+          }
+          """,
+
+              "app/src/main/java/com/example/meshwidget/MainActivity.kt": """package com.example.meshwidget
+
+          import android.appwidget.AppWidgetManager
+          import android.content.ComponentName
+          import android.content.Context
+          import android.content.Intent
+          import android.graphics.Color
+          import android.graphics.Typeface
+          import android.os.Bundle
+          import android.widget.*
+          import androidx.appcompat.app.AppCompatActivity
+          import androidx.work.ExistingPeriodicWorkPolicy
+          import androidx.work.PeriodicWorkRequestBuilder
+          import androidx.work.WorkManager
+          import com.google.android.material.chip.ChipGroup
+          import com.google.android.material.materialswitch.MaterialSwitch
+          import java.util.concurrent.TimeUnit
+
+          class MainActivity : AppCompatActivity() {
+              private var selectedTheme = "ios_dark"
+              private var selectedFont = "sans"
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  setContentView(R.layout.activity_main)
+
+                  val prefs = getSharedPreferences("mesh_prefs", Context.MODE_PRIVATE)
+                  val etToken = findViewById<EditText>(R.id.etToken)
+                  val chipGroupThemes = findViewById<ChipGroup>(R.id.chipGroupThemes)
+                  val chipGroupFonts = findViewById<ChipGroup>(R.id.chipGroupFonts)
+                  val swRoom = findViewById<MaterialSwitch>(R.id.swRoom)
+                  val swMarks = findViewById<MaterialSwitch>(R.id.swMarks)
+                  val btnSave = findViewById<Button>(R.id.btnSave)
+
+                  etToken.setText(prefs.getString("token", ""))
+                  selectedTheme = prefs.getString("theme", "ios_dark") ?: "ios_dark"
+                  selectedFont = prefs.getString("font", "sans") ?: "sans"
+                  swRoom.isChecked = prefs.getBoolean("show_room", true)
+                  swMarks.isChecked = prefs.getBoolean("show_marks", true)
+
+                  val themeChipMap = mapOf(
+                      "ios_dark" to R.id.chipIosDark,
+                      "ios_light" to R.id.chipIosLight,
+                      "ios_glass" to R.id.chipIosGlass,
+                      "ios_blue" to R.id.chipIosBlue,
+                      "ios_indigo" to R.id.chipIosIndigo,
+                      "ios_sunset" to R.id.chipIosSunset
+                  )
+                  themeChipMap[selectedTheme]?.let { chipGroupThemes.check(it) }
+
+                  val fontChipMap = mapOf(
+                      "sans" to R.id.chipFontSans,
+                      "rounded" to R.id.chipFontRounded,
+                      "serif" to R.id.chipFontSerif,
+                      "mono" to R.id.chipFontMono,
+                      "light" to R.id.chipFontLight
+                  )
+                  fontChipMap[selectedFont]?.let { chipGroupFonts.check(it) }
+
+                  fun getPreviewTypeface(fontKey: String): Typeface = when (fontKey) {
+                      "rounded" -> Typeface.create("casual", Typeface.BOLD)
+                      "serif" -> Typeface.SERIF
+                      "mono" -> Typeface.MONOSPACE
+                      "light" -> Typeface.create("sans-serif-light", Typeface.NORMAL)
+                      else -> Typeface.create("sans-serif-medium", Typeface.BOLD)
+                  }
+
+                  fun refreshPreview() {
+                      val previewRoot = findViewById<LinearLayout>(R.id.previewRoot)
+                      val leftCard = findViewById<LinearLayout>(R.id.prevLeftCard)
+                      val tvBadge = findViewById<TextView>(R.id.tvPrevBadge)
+                      val tvSubject = findViewById<TextView>(R.id.tvPrevSubject)
+                      val tvTime = findViewById<TextView>(R.id.tvPrevTime)
+                      val tvRightHeader = findViewById<TextView>(R.id.tvPrevRightHeader)
+                      val tvRow1 = findViewById<TextView>(R.id.tvPrevRow1)
+                      val tvRow1Time = findViewById<TextView>(R.id.tvPrevRow1Time)
+                      val tvRow2 = findViewById<TextView>(R.id.tvPrevRow2)
+                      val tvRow2Time = findViewById<TextView>(R.id.tvPrevRow2Time)
+                      val tvRow3 = findViewById<TextView>(R.id.tvPrevRow3)
+                      val tvRow3Time = findViewById<TextView>(R.id.tvPrevRow3Time)
+                      val tvRow4 = findViewById<TextView>(R.id.tvPrevRow4)
+                      val tvRow4Time = findViewById<TextView>(R.id.tvPrevRow4Time)
+                      val tvRow5 = findViewById<TextView>(R.id.tvPrevRow5)
+                      val tvRow5Time = findViewById<TextView>(R.id.tvPrevRow5Time)
+
+                      val c = ThemePalette.getColors(selectedTheme)
+                      val tf = getPreviewTypeface(selectedFont)
+
+                      previewRoot.setBackgroundResource(c.bgRes)
+                      leftCard.setBackgroundResource(c.cardRes)
+                      tvBadge.setTextColor(c.accent)
+                      tvSubject.setTextColor(c.title)
+                      tvTime.setTextColor(c.subText)
+                      tvRightHeader.setTextColor(c.accent)
+
+                      listOf(tvBadge, tvSubject, tvTime, tvRightHeader, tvRow1, tvRow2, tvRow3, tvRow4, tvRow5,
+                          tvRow1Time, tvRow2Time, tvRow3Time, tvRow4Time, tvRow5Time).forEach {
+                          it.typeface = tf
+                      }
+
+                      tvRow1.setTextColor(c.subText)
+                      tvRow2.setTextColor(c.accent)
+                      listOf(tvRow3, tvRow4, tvRow5).forEach { it.setTextColor(c.title) }
+                      listOf(tvRow1Time, tvRow2Time, tvRow3Time, tvRow4Time, tvRow5Time).forEach { it.setTextColor(c.subText) }
+
+                      val roomSuffix = if (swRoom.isChecked) " · к.210" else ""
+                      tvTime.text = "09:25–10:10$roomSuffix"
+
+                      val mark1 = if (swMarks.isChecked) " • 5" else ""
+                      tvRow1.text = "✓ Алгебра$mark1"
+                      tvRow1Time.text = "08:30"
+                      tvRow2.text = "▶ 💻 Информатика"
+                      tvRow2Time.text = "09:25"
+                      tvRow3.text = "📐 Геометрия"
+                      tvRow3Time.text = if (swRoom.isChecked) "10:25·304" else "10:25"
+                      tvRow4.text = "⚡ Физика"
+                      tvRow4Time.text = if (swRoom.isChecked) "11:20·401" else "11:20"
+                      tvRow5.text = "🇬🇧 Английский"
+                      tvRow5Time.text = if (swRoom.isChecked) "12:25·115" else "12:25"
+                  }
+
+                  refreshPreview()
+
+                  chipGroupThemes.setOnCheckedStateChangeListener { _, checkedIds ->
+                      val id = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
+                      selectedTheme = themeChipMap.entries.find { it.value == id }?.key ?: "ios_dark"
+                      refreshPreview()
+                  }
+
+                  chipGroupFonts.setOnCheckedStateChangeListener { _, checkedIds ->
+                      val id = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
+                      selectedFont = fontChipMap.entries.find { it.value == id }?.key ?: "sans"
+                      refreshPreview()
+                  }
+
+                  swRoom.setOnCheckedChangeListener { _, _ -> refreshPreview() }
+                  swMarks.setOnCheckedChangeListener { _, _ -> refreshPreview() }
+
+                  btnSave.setOnClickListener {
+                      prefs.edit()
+                          .putString("token", etToken.text.toString().trim())
+                          .putString("theme", selectedTheme)
+                          .putString("font", selectedFont)
+                          .putBoolean("show_room", swRoom.isChecked)
+                          .putBoolean("show_marks", swMarks.isChecked)
+                          .apply()
+
+                      val workReq = PeriodicWorkRequestBuilder<UpdateWorker>(15, TimeUnit.MINUTES).build()
+                      WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+                          "mesh_widget_sync",
+                          ExistingPeriodicWorkPolicy.UPDATE,
+                          workReq
+                      )
+
+                      val intent = Intent(this, ScheduleWidget::class.java).apply {
+                          action = "com.example.meshwidget.ACTION_REFRESH"
+                      }
+                      sendBroadcast(intent)
+
+                      Toast.makeText(this, "Сохранено! Виджет обновлён", Toast.LENGTH_SHORT).show()
+                  }
+              }
+          }
+
+          data class ThemeColors(
+              val bgRes: Int,
+              val cardRes: Int,
+              val title: Int,
+              val accent: Int,
+              val subText: Int
+          )
+
+          object ThemePalette {
+              fun getColors(theme: String): ThemeColors = when (theme) {
+                  "ios_light" -> ThemeColors(
+                      R.drawable.bg_ios_light, R.drawable.card_ios_light,
+                      Color.parseColor("#000000"), Color.parseColor("#007AFF"), Color.parseColor("#8E8E93")
+                  )
+                  "ios_glass" -> ThemeColors(
+                      R.drawable.bg_ios_glass, R.drawable.card_ios_glass,
+                      Color.WHITE, Color.parseColor("#64D2FF"), Color.parseColor("#D1D1D6")
+                  )
+                  "ios_blue" -> ThemeColors(
+                      R.drawable.bg_ios_blue, R.drawable.card_ios_glass,
+                      Color.WHITE, Color.parseColor("#FFD60A"), Color.parseColor("#E5E5EA")
+                  )
+                  "ios_indigo" -> ThemeColors(
+                      R.drawable.bg_ios_indigo, R.drawable.card_ios_glass,
+                      Color.WHITE, Color.parseColor("#BF5AF2"), Color.parseColor("#AEAEB2")
+                  )
+                  "ios_sunset" -> ThemeColors(
+                      R.drawable.bg_ios_sunset, R.drawable.card_ios_glass,
+                      Color.WHITE, Color.parseColor("#FFD60A"), Color.parseColor("#F2F2F7")
+                  )
+                  else -> ThemeColors(
+                      R.drawable.bg_ios_dark, R.drawable.card_ios_dark,
+                      Color.WHITE, Color.parseColor("#FF453A"), Color.parseColor("#98989D")
+                  )
+              }
+          }
+          """,
+
+              "app/src/main/java/com/example/meshwidget/ScheduleWidget.kt": """package com.example.meshwidget
+
+          import android.app.AlarmManager
+          import android.app.PendingIntent
+          import android.appwidget.AppWidgetManager
+          import android.appwidget.AppWidgetProvider
+          import android.content.ComponentName
+          import android.content.Context
+          import android.content.Intent
+          import android.util.TypedValue
+          import android.view.View
+          import android.widget.RemoteViews
+          import androidx.work.CoroutineWorker
+          import androidx.work.WorkerParameters
+          import kotlinx.coroutines.CoroutineScope
+          import kotlinx.coroutines.Dispatchers
+          import kotlinx.coroutines.launch
+
+          class ScheduleWidget : AppWidgetProvider() {
+
+              override fun onEnabled(context: Context) {
+                  super.onEnabled(context)
+                  scheduleMinuteTick(context)
+              }
+
+              override fun onDisabled(context: Context) {
+                  super.onDisabled(context)
+                  val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                  alarmManager.cancel(getTickPendingIntent(context))
+              }
+
+              override fun onReceive(context: Context, intent: Intent) {
+                  super.onReceive(context, intent)
+                  val manager = AppWidgetManager.getInstance(context)
+                  val ids = manager.getAppWidgetIds(ComponentName(context, ScheduleWidget::class.java))
+                  when (intent.action) {
+                      "com.example.meshwidget.ACTION_REFRESH" -> {
+                          for (id in ids) renderWidget(context, manager, id, forceNetwork = true)
+                          scheduleMinuteTick(context)
+                      }
+                      "com.example.meshwidget.ACTION_TICK" -> {
+                          for (id in ids) renderWidget(context, manager, id, forceNetwork = false)
+                          scheduleMinuteTick(context)
+                      }
+                  }
+              }
+
+              override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
+                  for (id in appWidgetIds) {
+                      renderWidget(context, manager, id, forceNetwork = false)
+                  }
+                  scheduleMinuteTick(context)
+              }
+
+              companion object {
+                  private fun getTickPendingIntent(context: Context): PendingIntent {
+                      val intent = Intent(context, ScheduleWidget::class.java).apply {
+                          action = "com.example.meshwidget.ACTION_TICK"
+                      }
+                      return PendingIntent.getBroadcast(
+                          context, 100, intent,
+                          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                      )
+                  }
+
+                  fun scheduleMinuteTick(context: Context) {
+                      val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                      val now = System.currentTimeMillis()
+                      // Выравниваем срабатывание ровно на начало следующей минуты
+                      val nextMinute = ((now / 60_000L) + 1L) * 60_000L + 300L
+                      alarmManager.set(AlarmManager.RTC, nextMinute, getTickPendingIntent(context))
+                  }
+
+                  private fun getLayoutForFont(font: String): Int = when (font) {
+                      "rounded" -> R.layout.widget_schedule_rounded
+                      "serif" -> R.layout.widget_schedule_serif
+                      "mono" -> R.layout.widget_schedule_mono
+                      "light" -> R.layout.widget_schedule_light
+                      else -> R.layout.widget_schedule_sans
+                  }
+
+                  fun renderWidget(
+                      context: Context,
+                      manager: AppWidgetManager,
+                      widgetId: Int,
+                      forceNetwork: Boolean = false
+                  ) {
+                      val prefs = context.getSharedPreferences("mesh_prefs", Context.MODE_PRIVATE)
+                      val token = prefs.getString("token", "") ?: ""
+                      val theme = prefs.getString("theme", "ios_dark") ?: "ios_dark"
+                      val font = prefs.getString("font", "sans") ?: "sans"
+                      val showRoom = prefs.getBoolean("show_room", true)
+                      val showMarks = prefs.getBoolean("show_marks", true)
+
+                      val views = RemoteViews(context.packageName, getLayoutForFont(font))
+                      val c = ThemePalette.getColors(theme)
+
+                      views.setInt(R.id.widgetRoot, "setBackgroundResource", c.bgRes)
+                      views.setInt(R.id.leftFocusCard, "setBackgroundResource", c.cardRes)
+                      views.setTextColor(R.id.tvFocusBadge, c.accent)
+                      views.setTextColor(R.id.tvFocusSubject, c.title)
+                      views.setTextColor(R.id.tvFocusTime, c.subText)
+                      views.setTextColor(R.id.tvRightHeader, c.accent)
+                      views.setTextColor(R.id.btnWidgetRefresh, c.subText)
+                      views.setTextColor(R.id.tvEmptyRight, c.subText)
+
+                      val rowContainerIds = listOf(
+                          R.id.rowContainer1, R.id.rowContainer2, R.id.rowContainer3, R.id.rowContainer4,
+                          R.id.rowContainer5, R.id.rowContainer6, R.id.rowContainer7, R.id.rowContainer8
+                      )
+                      val rowTitleIds = listOf(
+                          R.id.tvRow1Title, R.id.tvRow2Title, R.id.tvRow3Title, R.id.tvRow4Title,
+                          R.id.tvRow5Title, R.id.tvRow6Title, R.id.tvRow7Title, R.id.tvRow8Title
+                      )
+                      val rowTimeIds = listOf(
+                          R.id.tvRow1Time, R.id.tvRow2Time, R.id.tvRow3Time, R.id.tvRow4Time,
+                          R.id.tvRow5Time, R.id.tvRow6Time, R.id.tvRow7Time, R.id.tvRow8Time
+                      )
+
+                      val openIntent = PendingIntent.getActivity(
+                          context, 0, Intent(context, MainActivity::class.java),
+                          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                      )
+                      views.setOnClickPendingIntent(R.id.leftFocusCard, openIntent)
+                      views.setOnClickPendingIntent(R.id.rightColumn, openIntent)
+
+                      val refreshIntent = Intent(context, ScheduleWidget::class.java).apply {
+                          action = "com.example.meshwidget.ACTION_REFRESH"
+                      }
+                      val refreshPending = PendingIntent.getBroadcast(
+                          context, 1, refreshIntent,
+                          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                      )
+                      views.setOnClickPendingIntent(R.id.btnWidgetRefresh, refreshPending)
+
+                      if (token.isEmpty()) {
+                          views.setTextViewText(R.id.tvFocusBadge, "НАСТРОЙКА")
+                          views.setTextViewText(R.id.tvFocusEmoji, "🔑")
+                          views.setTextViewText(R.id.tvFocusSubject, "Войти в МЭШ")
+                          views.setTextViewText(R.id.tvFocusTime, "Нажмите для входа")
+                          views.setTextViewText(R.id.tvRightHeader, "РАСПИСАНИЕ")
+                          rowContainerIds.forEach { views.setViewVisibility(it, View.GONE) }
+                          views.setViewVisibility(R.id.tvEmptyRight, View.VISIBLE)
+                          views.setTextViewText(R.id.tvEmptyRight, "Вставьте токен в приложении")
+                          manager.updateAppWidget(widgetId, views)
+                          return
+                      }
+
+                      fun applyDataToViews(data: ScheduleSummary) {
+                          views.setTextViewText(R.id.tvRightHeader, data.dayHeader)
+                          val focus = data.focusLesson
+                          if (focus != null) {
+                              views.setTextViewText(R.id.tvFocusBadge, data.mainBadge)
+                              views.setTextViewText(R.id.tvFocusEmoji, focus.emoji)
+                              views.setTextViewText(R.id.tvFocusSubject, focus.subject)
+                              val roomText = if (showRoom && focus.room != "—") " · к.${focus.room}" else ""
+                              views.setTextViewText(R.id.tvFocusTime, "${focus.startTime}–${focus.endTime}$roomText")
+                          } else {
+                              views.setTextViewText(R.id.tvFocusBadge, "ВЫХОДНОЙ")
+                              views.setTextViewText(R.id.tvFocusEmoji, "☀️")
+                              views.setTextViewText(R.id.tvFocusSubject, "Уроков нет")
+                              views.setTextViewText(R.id.tvFocusTime, "Свободный день")
+                          }
+
+                          val lessons = data.allLessons
+                          if (lessons.isEmpty()) {
+                              rowContainerIds.forEach { views.setViewVisibility(it, View.GONE) }
+                              views.setViewVisibility(R.id.tvEmptyRight, View.VISIBLE)
+                              views.setTextViewText(R.id.tvEmptyRight, "Отдыхайте 🎉")
+                          } else {
+                              views.setViewVisibility(R.id.tvEmptyRight, View.GONE)
+                              // Адаптивный размер шрифта, чтобы 7-8 уроков идеально влезали
+                              val titleSp = when {
+                                  lessons.size >= 8 -> 9.8f
+                                  lessons.size == 7 -> 10.4f
+                                  lessons.size == 6 -> 11.0f
+                                  else -> 11.8f
+                              }
+                              val timeSp = titleSp - 0.8f
+
+                              for (i in 0 until 8) {
+                                  if (i < lessons.size) {
+                                      val item = lessons[i]
+                                      views.setViewVisibility(rowContainerIds[i], View.VISIBLE)
+                                      views.setTextViewTextSize(rowTitleIds[i], TypedValue.COMPLEX_UNIT_SP, titleSp)
+                                      views.setTextViewTextSize(rowTimeIds[i], TypedValue.COMPLEX_UNIT_SP, timeSp)
+
+                                      val prefix = when (item.status) {
+                                          LessonStatus.PAST -> "✓"
+                                          LessonStatus.CURRENT -> "▶ ${item.emoji}"
+                                          LessonStatus.UPCOMING -> item.emoji
+                                      }
+                                      val titleColor = when (item.status) {
+                                          LessonStatus.PAST -> c.subText
+                                          LessonStatus.CURRENT -> c.accent
+                                          LessonStatus.UPCOMING -> c.title
+                                      }
+
+                                      val markStr = if (showMarks && item.mark.isNotEmpty()) " • ${item.mark}" else ""
+                                      val roomStr = if (showRoom && item.room != "—") "·${item.room}" else ""
+                                      views.setTextColor(rowTitleIds[i], titleColor)
+                                      views.setTextColor(rowTimeIds[i], c.subText)
+                                      views.setTextViewText(rowTitleIds[i], "$prefix ${item.subject}$markStr")
+                                      views.setTextViewText(rowTimeIds[i], "${item.startTime}$roomStr")
+                                  } else {
+                                      views.setViewVisibility(rowContainerIds[i], View.GONE)
+                                  }
+                              }
+                          }
+                          manager.updateAppWidget(widgetId, views)
+                      }
+
+                      // Если это минутный тик и есть свежий кэш — обновляем мгновенно без мерцания
+                      if (!forceNetwork) {
+                          val cached = MeshApi.getCachedSummaryIfValid(context)
+                          if (cached != null) {
+                              applyDataToViews(cached)
+                              return
+                          }
+                      }
+
+                      views.setTextViewText(R.id.tvFocusBadge, "ОБНОВЛЕНИЕ...")
+                      manager.updateAppWidget(widgetId, views)
+
+                      CoroutineScope(Dispatchers.IO).launch {
+                          val res = MeshApi.fetchSmartSchedule(context, token, forceNetwork)
+                          res.onSuccess { data ->
+                              applyDataToViews(data)
+                          }.onFailure { e ->
+                              views.setTextViewText(R.id.tvFocusBadge, "ОШИБКА")
+                              views.setTextViewText(R.id.tvFocusEmoji, "⚠️")
+                              views.setTextViewText(R.id.tvFocusSubject, "Нет связи")
+                              views.setTextViewText(R.id.tvFocusTime, "Нажмите ↻")
+                              rowContainerIds.forEach { views.setViewVisibility(it, View.GONE) }
+                              views.setViewVisibility(R.id.tvEmptyRight, View.VISIBLE)
+                              views.setTextViewText(R.id.tvEmptyRight, e.message ?: "Проверьте токен")
+                              manager.updateAppWidget(widgetId, views)
+                          }
+                      }
+                  }
+              }
+          }
+
+          class UpdateWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
+              override suspend fun doWork(): Result {
+                  val manager = AppWidgetManager.getInstance(applicationContext)
+                  val ids = manager.getAppWidgetIds(ComponentName(applicationContext, ScheduleWidget::class.java))
+                  for (id in ids) {
+                      ScheduleWidget.renderWidget(applicationContext, manager, id, forceNetwork = true)
+                  }
+                  return Result.success()
+              }
+          }
+          """,
+
+              "app/src/main/res/layout/activity_main.xml": """<?xml version="1.0" encoding="utf-8"?>
+          <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+              xmlns:app="http://schemas.android.com/apk/res-auto"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:background="#000000"
+              android:padding="18dp">
+
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:orientation="vertical">
+
+                  <TextView
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text="Расписание МЭШ"
+                      android:fontFamily="sans-serif-medium"
+                      android:textColor="#FFFFFF"
+                      android:textSize="28sp"
+                      android:textStyle="bold" />
+
+                  <TextView
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text="ПРЕДПРОСМОТР ВИДЖЕТА"
+                      android:textColor="#8E8E93"
+                      android:textSize="11sp"
+                      android:letterSpacing="0.05"
+                      android:layout_marginTop="14dp"
+                      android:layout_marginBottom="8dp" />
+
+                  <!-- ПРЕВЬЮ В СТИЛЕ iOS -->
+                  <LinearLayout
+                      android:id="@+id/previewRoot"
+                      android:layout_width="match_parent"
+                      android:layout_height="168dp"
+                      android:orientation="horizontal"
+                      android:padding="10dp"
+                      android:background="@drawable/bg_ios_dark"
+                      android:layout_marginBottom="20dp">
+
+                      <LinearLayout
+                          android:id="@+id/prevLeftCard"
+                          android:layout_width="0dp"
+                          android:layout_height="match_parent"
+                          android:layout_weight="0.90"
+                          android:orientation="vertical"
+                          android:padding="11dp"
+                          android:background="@drawable/card_ios_dark">
+
+                          <TextView
+                              android:id="@+id/tvPrevBadge"
+                              android:layout_width="wrap_content"
+                              android:layout_height="wrap_content"
+                              android:text="СЕЙЧАС • 18 МИН"
+                              android:textSize="9.5sp"
+                              android:textStyle="bold" />
+
+                          <LinearLayout
+                              android:layout_width="match_parent"
+                              android:layout_height="0dp"
+                              android:layout_weight="1"
+                              android:orientation="horizontal"
+                              android:gravity="center_vertical">
+
+                              <TextView
+                                  android:id="@+id/tvPrevSubject"
+                                  android:layout_width="0dp"
+                                  android:layout_height="wrap_content"
+                                  android:layout_weight="1"
+                                  android:text="Информатика"
+                                  android:textSize="15sp"
+                                  android:textStyle="bold" />
+
+                              <TextView
+                                  android:layout_width="wrap_content"
+                                  android:layout_height="wrap_content"
+                                  android:text="💻"
+                                  android:textSize="25sp" />
+                          </LinearLayout>
+
+                          <TextView
+                              android:id="@+id/tvPrevTime"
+                              android:layout_width="wrap_content"
+                              android:layout_height="wrap_content"
+                              android:text="09:25–10:10 · к.210"
+                              android:textSize="11sp" />
+                      </LinearLayout>
+
+                      <LinearLayout
+                          android:layout_width="0dp"
+                          android:layout_height="match_parent"
+                          android:layout_weight="1.20"
+                          android:orientation="vertical"
+                          android:paddingStart="10dp">
+
+                          <TextView
+                              android:id="@+id/tvPrevRightHeader"
+                              android:layout_width="wrap_content"
+                              android:layout_height="wrap_content"
+                              android:text="ВТ, 1 ДЕК"
+                              android:textSize="10sp"
+                              android:textStyle="bold"
+                              android:layout_marginBottom="4dp" />
+
+                          <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="2.5dp">
+                              <TextView android:id="@+id/tvPrevRow1" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textSize="11sp" />
+                              <TextView android:id="@+id/tvPrevRow1Time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="10sp" />
+                          </LinearLayout>
+
+                          <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="2.5dp">
+                              <TextView android:id="@+id/tvPrevRow2" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textSize="11sp" />
+                              <TextView android:id="@+id/tvPrevRow2Time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="10sp" />
+                          </LinearLayout>
+
+                          <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="2.5dp">
+                              <TextView android:id="@+id/tvPrevRow3" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textSize="11sp" />
+                              <TextView android:id="@+id/tvPrevRow3Time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="10sp" />
+                          </LinearLayout>
+
+                          <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="2.5dp">
+                              <TextView android:id="@+id/tvPrevRow4" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textSize="11sp" />
+                              <TextView android:id="@+id/tvPrevRow4Time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="10sp" />
+                          </LinearLayout>
+
+                          <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                              <TextView android:id="@+id/tvPrevRow5" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textSize="11sp" />
+                              <TextView android:id="@+id/tvPrevRow5Time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="10sp" />
+                          </LinearLayout>
+                      </LinearLayout>
+                  </LinearLayout>
+
+                  <!-- ПОДКЛЮЧЕНИЕ -->
+                  <TextView
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text="ПОДКЛЮЧЕНИЕ МЭШ"
+                      android:textColor="#8E8E93"
+                      android:textSize="11sp"
+                      android:letterSpacing="0.05"
+                      android:layout_marginBottom="6dp" />
+
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:background="@drawable/bg_ios_dark"
+                      android:padding="14dp"
+                      android:layout_marginBottom="18dp">
+
+                      <EditText
+                          android:id="@+id/etToken"
+                          android:layout_width="match_parent"
+                          android:layout_height="wrap_content"
+                          android:background="@android:color/transparent"
+                          android:hint="Вставьте Bearer-токен МЭШ"
+                          android:textColorHint="#636366"
+                          android:textColor="#FFFFFF"
+                          android:inputType="textPassword"
+                          android:textSize="15sp" />
+                  </LinearLayout>
+
+                  <!-- ВЫБОР ШРИФТА -->
+                  <TextView
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text="ШРИФТ ВИДЖЕТА"
+                      android:textColor="#8E8E93"
+                      android:textSize="11sp"
+                      android:letterSpacing="0.05"
+                      android:layout_marginBottom="6dp" />
+
+                  <HorizontalScrollView
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:scrollbars="none"
+                      android:layout_marginBottom="18dp">
+
+                      <com.google.android.material.chip.ChipGroup
+                          android:id="@+id/chipGroupFonts"
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          app:singleSelection="true">
+
+                          <com.google.android.material.chip.Chip
+                              android:id="@+id/chipFontSans"
+                              style="@style/Widget.Material3.Chip.Filter"
+                              android:layout_width="wrap_content"
+                              android:layout_height="wrap_content"
+                              android:text="SF Pro (iOS)" />
+
+                          <com.google.android.material.chip.Chip
+                              android:id="@+id/chipFontRounded"
+                              style="@style/Widget.Material3.Chip.Filter"
+                              android:layout_width="wrap_content"
+                              android:layout_height="wrap_content"
+                              android:text="Rounded (Мягкий)" />
+
+                          <com.google.android.material.chip.Chip
+                              android:id="@+id/chipFontSerif"
+                              style="@style/Widget.Material3.Chip.Filter"
+                              android:layout_width="wrap_content"
+                              android:layout_height="wrap_content"
+                              android:text="Editorial (Книжный)" />
+
+                          <com.google.android.material.chip.Chip
+                              android:id="@+id/chipFontMono"
+                              style="@style/Widget.Material3.Chip.Filter"
+                              android:layout_width="wrap_content"
+                              android:layout_height="wrap_content"
+                              android:text="Mono (Код)" />
+
+                          <com.google.android.material.chip.Chip
+                              android:id="@+id/chipFontLight"
+                              style="@style/Widget.Material3.Chip.Filter"
+                              android:layout_width="wrap_content"
+                              android:layout_height="wrap_content"
+                              android:text="Minimal Thin" />
+                      </com.google.android.material.chip.ChipGroup>
+                  </HorizontalScrollView>
+
+                  <!-- ВЫБОР ТЕМЫ -->
+                  <TextView
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text="ЦВЕТОВАЯ ТЕМА (iOS)"
+                      android:textColor="#8E8E93"
+                      android:textSize="11sp"
+                      android:letterSpacing="0.05"
+                      android:layout_marginBottom="6dp" />
+
+                  <HorizontalScrollView
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:scrollbars="none"
+                      android:layout_marginBottom="18dp">
+
+                      <com.google.android.material.chip.ChipGroup
+                          android:id="@+id/chipGroupThemes"
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          app:singleSelection="true">
+
+                          <com.google.android.material.chip.Chip
+                              android:id="@+id/chipIosDark"
+                              style="@style/Widget.Material3.Chip.Filter"
+                              android:layout_width="wrap_content"
+                              android:layout_height="wrap_content"
+                              android:text="iOS Dark" />
+
+                          <com.google.android.material.chip.Chip
+                              android:id="@+id/chipIosLight"
+                              style="@style/Widget.Material3.Chip.Filter"
+                              android:layout_width="wrap_content"
+                              android:layout_height="wrap_content"
+                              android:text="iOS Light" />
+
+                          <com.google.android.material.chip.Chip
+                              android:id="@+id/chipIosGlass"
+                              style="@style/Widget.Material3.Chip.Filter"
+                              android:layout_width="wrap_content"
+                              android:layout_height="wrap_content"
+                              android:text="Liquid Glass" />
+
+                          <com.google.android.material.chip.Chip
+                              android:id="@+id/chipIosBlue"
+                              style="@style/Widget.Material3.Chip.Filter"
+                              android:layout_width="wrap_content"
+                              android:layout_height="wrap_content"
+                              android:text="Apple Blue" />
+
+                          <com.google.android.material.chip.Chip
+                              android:id="@+id/chipIosIndigo"
+                              style="@style/Widget.Material3.Chip.Filter"
+                              android:layout_width="wrap_content"
+                              android:layout_height="wrap_content"
+                              android:text="Midnight" />
+
+                          <com.google.android.material.chip.Chip
+                              android:id="@+id/chipIosSunset"
+                              style="@style/Widget.Material3.Chip.Filter"
+                              android:layout_width="wrap_content"
+                              android:layout_height="wrap_content"
+                              android:text="Sunset" />
+                      </com.google.android.material.chip.ChipGroup>
+                  </HorizontalScrollView>
+
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:orientation="vertical"
+                      android:background="@drawable/bg_ios_dark"
+                      android:paddingHorizontal="16dp"
+                      android:paddingVertical="8dp"
+                      android:layout_marginBottom="22dp">
+
+                      <com.google.android.material.materialswitch.MaterialSwitch
+                          android:id="@+id/swRoom"
+                          android:layout_width="match_parent"
+                          android:layout_height="wrap_content"
+                          android:text="Номер кабинета"
+                          android:textColor="#FFFFFF" />
+
+                      <com.google.android.material.materialswitch.MaterialSwitch
+                          android:id="@+id/swMarks"
+                          android:layout_width="match_parent"
+                          android:layout_height="wrap_content"
+                          android:text="Оценки за урок"
+                          android:textColor="#FFFFFF" />
+                  </LinearLayout>
+
+                  <com.google.android.material.button.MaterialButton
+                      android:id="@+id/btnSave"
+                      android:layout_width="match_parent"
+                      android:layout_height="54dp"
+                      android:text="Готово"
+                      android:textSize="16sp"
+                      android:textStyle="bold"
+                      app:backgroundTint="#0A84FF"
+                      app:cornerRadius="14dp" />
+              </LinearLayout>
+          </ScrollView>
+          """,
+
+              "app/src/main/res/drawable/bg_ios_dark.xml": """<shape xmlns:android="http://schemas.android.com/apk/res/android">
+              <solid android:color="#EB1C1C1E"/>
+              <corners android:radius="28dp"/>
+              <stroke android:width="0.8dp" android:color="#26FFFFFF"/>
+          </shape>""",
+
+              "app/src/main/res/drawable/bg_ios_light.xml": """<shape xmlns:android="http://schemas.android.com/apk/res/android">
+              <solid android:color="#F2F2F2F7"/>
+              <corners android:radius="28dp"/>
+              <stroke android:width="0.8dp" android:color="#1A000000"/>
+          </shape>""",
+
+              "app/src/main/res/drawable/bg_ios_glass.xml": """<shape xmlns:android="http://schemas.android.com/apk/res/android">
+              <gradient android:startColor="#732C2C2E" android:endColor="#4D1C1C1E" android:angle="135"/>
+              <corners android:radius="28dp"/>
+              <stroke android:width="1dp" android:color="#4DFFFFFF"/>
+          </shape>""",
+
+              "app/src/main/res/drawable/bg_ios_blue.xml": """<shape xmlns:android="http://schemas.android.com/apk/res/android">
+              <gradient android:startColor="#0A84FF" android:endColor="#0051D5" android:angle="135"/>
+              <corners android:radius="28dp"/>
+          </shape>""",
+
+              "app/src/main/res/drawable/bg_ios_indigo.xml": """<shape xmlns:android="http://schemas.android.com/apk/res/android">
+              <gradient android:startColor="#2C2559" android:endColor="#141329" android:angle="135"/>
+              <corners android:radius="28dp"/>
+              <stroke android:width="0.8dp" android:color="#33BF5AF2"/>
+          </shape>""",
+
+              "app/src/main/res/drawable/bg_ios_sunset.xml": """<shape xmlns:android="http://schemas.android.com/apk/res/android">
+              <gradient android:startColor="#FF6B4A" android:endColor="#D93878" android:angle="45"/>
+              <corners android:radius="28dp"/>
+          </shape>""",
+
+              "app/src/main/res/drawable/card_ios_dark.xml": """<shape xmlns:android="http://schemas.android.com/apk/res/android">
+              <solid android:color="#2C2C2E"/>
+              <corners android:radius="20dp"/>
+          </shape>""",
+
+              "app/src/main/res/drawable/card_ios_light.xml": """<shape xmlns:android="http://schemas.android.com/apk/res/android">
+              <solid android:color="#FFFFFF"/>
+              <corners android:radius="20dp"/>
+          </shape>""",
+
+              "app/src/main/res/drawable/card_ios_glass.xml": """<shape xmlns:android="http://schemas.android.com/apk/res/android">
+              <solid android:color="#2EFFFFFF"/>
+              <corners android:radius="20dp"/>
+          </shape>""",
+
+              "app/src/main/res/xml/widget_info.xml": """<?xml version="1.0" encoding="utf-8"?>
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+              android:minWidth="270dp"
+              android:minHeight="135dp"
+              android:targetCellWidth="4"
+              android:targetCellHeight="2"
+              android:updatePeriodMillis="1800000"
+              android:initialLayout="@layout/widget_schedule_sans"
+              android:resizeMode="horizontal|vertical"
+              android:widgetCategory="home_screen" />"""
+          }
+
+          # Добавляем сгенерированные XML-разметки для каждого шрифта
+          for key, (bold_f, reg_f) in fonts.items():
+              files[f"app/src/main/res/layout/widget_schedule_{key}.xml"] = make_widget_xml(bold_f, reg_f)
+
+          for path, content in files.items():
+              os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(content.strip() + "\n")
+          print("Project files with 5 fonts & minute auto-refresh generated successfully!")
+          EOF
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.7'
+
+      - name: Build Debug APK
+        run: gradle assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MeshScheduleWidget-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
